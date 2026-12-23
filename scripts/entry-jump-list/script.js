@@ -3,7 +3,7 @@
   "use strict";
 
   // Defaults for each new Search page. Edge: left, right, top or bottom.
-  const defaults = { edge: "left", width: 184, rows: 1, readings: true, pitch: true };
+  const defaults = { edge: "left", width: 184, rows: 1, readings: true, pitch: true, graphs: false };
 
   if (!/^(moz|chrome)-extension:$/.test(location.protocol) || !document.body?.matches(".search-page")) return;
   const dock = document.getElementById("search-results");
@@ -61,9 +61,15 @@
     #entry-jump-list .ejl-reading {
       display: block; font-size: 13px; font-weight: 400; color: var(--text-dim);
     }
-    #entry-jump-list .ejl-accent {
-      margin-left: auto; font-size: 12px; color: var(--ejl-pitch, inherit);
+    #entry-jump-list .ejl-graph {
+      flex: none; align-self: center; margin-left: auto; max-width: 46%;
+      height: 22px; color: var(--ejl-pitch, inherit); pointer-events: none;
+      fill: none; stroke: currentColor; stroke-width: 5;
     }
+    #entry-jump-list .ejl-graph .pronunciation-graph-line-tail { stroke-dasharray: 7 6; }
+    #entry-jump-list .ejl-graph .pronunciation-graph-dot { fill: currentColor; stroke: none; }
+    #entry-jump-list .ejl-graph .pronunciation-graph-dot-downstep2 { fill: currentColor; stroke: none; }
+    #entry-jump-list.ejl-strip .ejl-graph { max-width: 96px; }
     #entry-jump-list button[aria-current], #ejl-options button[aria-pressed=true] {
       background: var(--accent-soft); color: var(--accent);
     }
@@ -164,7 +170,7 @@
     };
     edges.append(button);
   }
-  for (const [key, text] of [["readings", "Readings"], ["pitch", "Pitch accents"]]) {
+  for (const [key, text] of [["readings", "Readings"], ["pitch", "Pitch colors"], ["graphs", "Pitch graphs"]]) {
     const label = make("label");
     const input = make("input");
     input.type = "checkbox";
@@ -294,26 +300,50 @@
   }
 
   const accents = { heiban: "平板", atamadaka: "頭高", nakadaka: "中高", odaka: "尾高", kifuku: "起伏" };
-  function showPitch(button, name, entry) {
+  function pitchGraph(name, entry, reading) {
+    const api = globalThis.HDGlossary;
+    const contour = name.querySelector("[data-pitch-position]");
+    const morae = contour?.querySelectorAll("[data-pitch-level], .pronunciation-mora");
+    if (morae?.length && api?.createPronunciationGraph) {
+      const levels = Array.from(morae, ({dataset: d}) => (d.pitchLevel || d.pitch) === "high" ? "H" : "L");
+      const {pitchNext, pitchTransition} = morae[morae.length - 1].dataset;
+      // The extra point represents a following particle, including a final drop.
+      const tail = pitchNext ? pitchNext === "high" : pitchTransition ? pitchTransition === "rise" : levels.at(-1) === "H";
+      return api.createPronunciationGraph(document, morae, levels.join("") + (tail ? "H" : "L"));
+    }
+
+    // With headword contours disabled, use a single unambiguous dictionary pattern.
+    const pitches = [...entry.querySelectorAll(":scope > " + hd + "pitch-metadata .pronunciation")]
+      .filter(p => p.dataset.pitchCategory === name.dataset.pitchCategory);
+    const patterns = new Set(pitches.map(p => p.dataset.pitchAccentDownstepPosition));
+    if (patterns.size !== 1) return null;
+    const graph = pitches[0].querySelector("svg.pronunciation-graph");
+    if (graph) return graph.cloneNode(true);
+    const raw = pitches[0].dataset.pitchAccentDownstepPosition;
+    if (!raw || !api?.createPronunciationGraph || !api.buildPitchAccentMorae) return null;
+    const pattern = /^\d+$/.test(raw) ? Number(raw) : raw;
+    const parts = api.buildPitchAccentMorae(reading, pattern);
+    return parts ? api.createPronunciationGraph(document, parts, pattern) : null;
+  }
+
+  function showPitch(button, name, entry, reading) {
     const category = name?.dataset.pitchCategory;
     if (!Object.hasOwn(accents, category)) return;
-    const css = getComputedStyle(name);
-    const color = root.host.hasAttribute("data-hoshidicts-pitch-colors")
-      ? css.color : css.getPropertyValue("--hoshidicts-pitch-category");
-    if (color) button.style.setProperty("--ejl-pitch", color);
-    const position = name.querySelector("[data-pitch-position]")?.dataset.pitchPosition;
-    let badge = position != null ? "[" + position.replaceAll("-", "]-[") + "]" : "";
-    if (!badge) {
-      // Only use a badge if dictionaries agree on the position for this category.
-      const pitches = entry.querySelectorAll(":scope > " + hd + "pitch-metadata .pronunciation");
-      const labels = new Set([...pitches].filter(p => p.dataset.pitchCategory === category)
-        .map(p => p.dataset.pronunciation?.match(/\[[\d, ]+\](?:-\[[\d, ]+\])*$/)?.[0]).filter(Boolean));
-      if (labels.size === 1) badge = [...labels][0];
+    if (options.pitch) {
+      const css = getComputedStyle(name);
+      const color = root.host.hasAttribute("data-hoshidicts-pitch-colors")
+        ? css.color : css.getPropertyValue("--hoshidicts-pitch-category");
+      if (color) button.style.setProperty("--ejl-pitch", color);
     }
-    const marker = make("span", "accent", badge || accents[category]);
-    marker.setAttribute("aria-label", accents[category] + " " + badge);
-    button.title += " · " + accents[category] + (badge ? " " + badge : "");
-    button.append(marker);
+    button.title += " · " + accents[category];
+    if (!options.graphs) return;
+    const graph = pitchGraph(name, entry, reading);
+    if (!graph) return;
+    graph.classList.add("ejl-graph");
+    graph.setAttribute("role", "img");
+    graph.setAttribute("aria-label", accents[category]);
+    graph.setAttribute("width", Math.min(104, graph.viewBox.baseVal.width * 0.22));
+    button.append(graph);
   }
 
   function entryButton(entry, i) {
@@ -324,7 +354,8 @@
       (i === Number(pinned.dataset.shownResult) ? pinned.querySelectorAll(expression)[1] : null);
     const label = name?.getAttribute("aria-label") || "";
     const revealed = !popup.hasAttribute("data-definition-blur-state");
-    const reading = revealed && options.readings && label.startsWith(word + ", ") ? label.slice(word.length + 2) : "";
+    const kana = label.startsWith(word + ", ") ? label.slice(word.length + 2) : "";
+    const reading = revealed && options.readings ? kana : "";
     const button = make("button", "item");
     button.tabIndex = -1;
     button.title = reading ? word + " 〈" + reading + "〉" : word;
@@ -332,7 +363,7 @@
     text.lang = name?.lang || "ja";
     if (reading) text.append(make("span", "reading", reading));
     button.append(make("span", "index", String(i + 1).padStart(2, "0")), text);
-    if (revealed && options.pitch) showPitch(button, name, entry);
+    if (revealed && (options.pitch || options.graphs)) showPitch(button, name, entry, kana || word);
     button.onclick = () => jump(i);
     return button;
   }

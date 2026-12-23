@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "name": "Entry Jump List",
-  "description": "Jump between headwords in Hachidori Search. Dock the list on any edge, resize it, and show readings and pitch accents when available.",
+  "description": "Jump between headwords in Hachidori Search. Dock the list on any edge, resize it, and choose whether to show readings, pitch colors and pitch graphs.",
   "author": "haslanp",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "license": "GPL-3.0-or-later"
 }
