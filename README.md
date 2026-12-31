@@ -14,6 +14,7 @@ replaces it.
 | --- | --- |
 | [Collapsible dictionaries](scripts/collapsible-dictionaries) | Folds each dictionary in the popup to its name and the start of its first definition; each word's first dictionary opens. |
 | [Coloured dictionary names](scripts/coloured-dictionary-names) | Gives each dictionary's name a colour of its own, the same on every word. |
+| [Entry Jump List](scripts/entry-jump-list) | Jump between headwords in Search with a resizable list of readings and pitch accents. |
 | [Jimaku Player](scripts/jimaku-player) | Japanese subtitles from jimaku.cc over Crunchyroll's player, synced with one key, for Hachidori to look up; with Crunchyroll mining on, notes get each line's audio and animation. |
 | [Merge duplicate pitch accents](scripts/merge-duplicate-pitch-accents) | Lists a pitch accent once when several dictionaries give exactly the same patterns, with all their names. |
 | [Netflix Subtitle Sidebar](scripts/netflix-subtitle-sidebar) | Shows Netflix subtitles beside the player and keeps recent lines available for Hachidori lookup. |
